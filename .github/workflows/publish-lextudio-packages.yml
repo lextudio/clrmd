@@ -1,0 +1,42 @@
+name: Publish LeXtudio packages
+
+# This fork carries fixes that Microsoft's ClrMD does not have yet, on the opendevelop branch, and publishes them to GitHub
+# Packages as LeXtudio.Diagnostics.Runtime: another package id, the same assembly name. SharpDbg and OpenDevelop's add-ins
+# pin a version of it. Once upstream has the fixes, they go back to Microsoft.Diagnostics.Runtime.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [opendevelop]
+    paths:
+      - 'src/Microsoft.Diagnostics.Runtime/**'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-lextudio-packages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Test the reading of macOS dumps
+        shell: bash
+        run: |
+          dotnet test src/Microsoft.Diagnostics.Runtime.Tests -c Release --filter FullyQualifiedName~MachO | tee tests.log
+          # A filter that matches nothing also succeeds
+          grep -Eq 'Passed: +[1-9]' tests.log
+      - name: Pack LeXtudio.Diagnostics.Runtime
+        run: ./eng/pack-lextudio.sh "4.2.0-lextudio.${{ github.run_id }}.1"
+      - name: Push the package
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: dotnet nuget push artifacts/lextudio/*.nupkg --source https://nuget.pkg.github.com/lextudio/index.json --api-key "$GITHUB_TOKEN" --skip-duplicate
