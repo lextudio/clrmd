@@ -123,12 +123,13 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
 
                     case LoadCommandType.Thread:
                         thread_state_t threadState = default;
+                        bool hasState = false;
                         while (stream.Position < next)
                         {
                             if (next - stream.Position < 8)
                             {
                                 // 64-bit Mach-O load commands may end in zero padding to preserve 8-byte alignment.
-                                while (stream.Position < next)
+                                while (!hasState && stream.Position < next)
                                 {
                                     if (stream.ReadByte() != 0)
                                         throw new InvalidDataException("Truncated Mach-O thread state header.");
@@ -139,7 +140,14 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
                             uint flavor = Read<uint>(stream);
                             uint count = Read<uint>(stream);
                             if (count > (ulong)(next - stream.Position) / sizeof(uint))
+                            {
+                                // createdump writes a struct whose last 8 bytes on arm64 are alignment that it does not
+                                // initialize: behind the states they can hold anything.
+                                if (hasState)
+                                    break;
+
                                 throw new InvalidDataException("Mach-O thread state exceeds its load command.");
+                            }
 
                             long stateEnd = stream.Position + (long)count * sizeof(uint);
                             if (Architecture == Architecture.X64 && flavor is Native.x86_THREAD_STATE or Native.x86_FLOAT_STATE or Native.x86_DEBUG_STATE or Native.x86_AVX_STATE or Native.x86_AVX512_STATE)
@@ -187,6 +195,7 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
                                 }
                             }
                             stream.Position = stateEnd;
+                            hasState = true;
                         }
                         contexts.Add(threadState);
                         break;
