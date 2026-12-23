@@ -129,7 +129,7 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
                             if (next - stream.Position < 8)
                             {
                                 // 64-bit Mach-O load commands may end in zero padding to preserve 8-byte alignment.
-                                while (!hasState && stream.Position < next)
+                                while (stream.Position < next)
                                 {
                                     if (stream.ReadByte() != 0)
                                         throw new InvalidDataException("Truncated Mach-O thread state header.");
